@@ -1010,9 +1010,14 @@ private fun GoogleDriveStorageForm(
 
                     is GoogleDriveGalleryAuth.AuthStart.NeedsUi -> {
                         busy = false
-                        authLauncher.launch(
-                            IntentSenderRequest.Builder(start.pendingIntent.intentSender).build()
-                        )
+                        runCatching {
+                            authLauncher.launch(
+                                IntentSenderRequest.Builder(start.pendingIntent.intentSender)
+                                    .build()
+                            )
+                        }.onFailure {
+                            error = it.message ?: "Could not open Google consent"
+                        }
                     }
                 }
             }.onFailure {
@@ -1039,9 +1044,13 @@ private fun GoogleDriveStorageForm(
                 is GoogleDriveGalleryAuth.AuthStart.Success -> finishWithToken(start.token)
                 is GoogleDriveGalleryAuth.AuthStart.NeedsUi -> {
                     busy = false
-                    authLauncher.launch(
-                        IntentSenderRequest.Builder(start.pendingIntent.intentSender).build()
-                    )
+                    runCatching {
+                        authLauncher.launch(
+                            IntentSenderRequest.Builder(start.pendingIntent.intentSender).build()
+                        )
+                    }.onFailure {
+                        error = it.message ?: "Could not open Google consent"
+                    }
                 }
             }
         }.onFailure {

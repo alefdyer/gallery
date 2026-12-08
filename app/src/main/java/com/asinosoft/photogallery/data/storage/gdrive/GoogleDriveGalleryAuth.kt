@@ -11,12 +11,18 @@ import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.common.api.Scope
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 /** OAuth для галереи Google Drive (отдельно от backup App Data). */
 object GoogleDriveGalleryAuth {
+    private const val TAG = "GDriveGalleryAuth"
+    private const val AUTHORIZE_TIMEOUT_MS = 60_000L
+
     /** Системный выбор Google-аккаунта (setPrompt у AuthorizationClient часто игнорируется). */
     fun accountChooserIntent(): Intent =
         AccountManager.newChooseAccountIntent(
@@ -59,18 +65,33 @@ object GoogleDriveGalleryAuth {
     suspend fun beginAuthorize(
         activity: Activity,
         account: Account? = null,
-    ): AuthStart {
-        val result = Identity.getAuthorizationClient(activity)
-            .authorize(authorizationRequest(account))
-            .await()
-        if (result.hasResolution()) {
-            val pending = result.pendingIntent
-                ?: error("Authorization resolution without PendingIntent")
-            return AuthStart.NeedsUi(pending)
+    ): AuthStart = withContext(Dispatchers.Main) {
+        try {
+            val result = withTimeout(AUTHORIZE_TIMEOUT_MS) {
+                Identity.getAuthorizationClient(activity)
+                    .authorize(authorizationRequest(account))
+                    .await()
+            }
+            if (result.hasResolution()) {
+                val pending = result.pendingIntent
+                    ?: error("Authorization resolution without PendingIntent")
+                Log.i(TAG, "authorize needs UI for ${account?.name ?: "default"}")
+                return@withContext AuthStart.NeedsUi(pending)
+            }
+            val token = result.accessToken
+            if (token.isNullOrBlank()) error("No access token after authorize()")
+            Log.i(TAG, "authorize silent success for ${account?.name ?: "default"}")
+            AuthStart.Success(token)
+        } catch (e: TimeoutCancellationException) {
+            Log.w(TAG, "authorize timed out for ${account?.name}", e)
+            error(
+                "Google sign-in timed out. Open myaccount.google.com/permissions, " +
+                    "remove Gallery access, update Google Play services, and try again."
+            )
+        } catch (e: ApiException) {
+            Log.w(TAG, "authorize ApiException ${e.statusCode} for ${account?.name}", e)
+            throw e
         }
-        val token = result.accessToken
-        if (token.isNullOrBlank()) error("No access token after authorize()")
-        return AuthStart.Success(token)
     }
 
     suspend fun handleAuthorizeResult(

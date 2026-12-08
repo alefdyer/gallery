@@ -147,6 +147,10 @@
             </intent-filter>
         </provider>
 
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-7412758971890594~5196985657" />
+
         <profileable android:shell="true" />
     </application>
 
